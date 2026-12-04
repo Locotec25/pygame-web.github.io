@@ -1,51 +1,104 @@
-# Sample workflow for building and deploying a Jekyll site to GitHub Pages
-name: Deploy Jekyll with GitHub Pages dependencies preinstalled
+        for i,word in enumerate(opts):
+            tk.Button(row,text="🚃\n"+word,command=lambda w=word:self.choose(w),bg=colors[i],fg="#1c344b",font=("Yu Gothic UI",12,"bold"),relief="raised",bd=2,padx=8,pady=20,wraplength=170).pack(side="left",expand=True,fill="both",padx=5,pady=5)
+        self.status=tk.Label(self.body,text="客車を選ぶと編成に連結されます。",bg="#edf3f8",fg="#61778b")
+        self.status.pack(pady=10)
+        self.draw_train()
+        self.tick()
 
-on:
-  # Runs on pushes targeting the default branch
-  push:
-    branches: ["main"]
+    def make_options(self,target):
+        pool=([x["en"] for x in self.data["review"] if x["level"]==self.level_name] if self.mode=="review" else [x[1] for x in VOCAB[self.level_name]])
+        wrong=[x for x in set(pool) if x!=target]
+        choices=random.sample(wrong,min(3,len(wrong)))+[target]
+        while len(choices)<4: choices.append(random.choice([x[1] for x in VOCAB[self.level_name] if x[1] not in choices]))
+        random.shuffle(choices); return choices
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
+    def draw_train(self):
+        frame=tk.Frame(self.body,bg="#dfe8ef",padx=12,pady=9); frame.pack(fill="x",pady=10)
+        tk.Label(frame,text="現在の編成",bg="#dfe8ef",fg="#526a7f",font=("Yu Gothic UI",9,"bold")).pack(anchor="w")
+        line=tk.Frame(frame,bg="#dfe8ef"); line.pack(anchor="w")
+        tk.Label(line,text="🚂",bg="#dfe8ef",font=("Segoe UI Emoji",24)).pack(side="left")
+        for a in self.answers:
+            tk.Label(line,text=f" [{a['en'] or '空席'}] ",bg="#6d879c" if a["en"] else "#c4cdd4",fg="white",font=("Yu Gothic UI",9,"bold"),padx=3,pady=7).pack(side="left",padx=2)
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+    def tick(self):
+        if self.locked:return
+        self.timer.config(text=f"⏱ 残り {self.seconds} 秒")
+        if self.seconds<=0:
+            self.timeout(); return
+        self.seconds-=1; self.after_id=self.root.after(1000,self.tick)
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
+    def choose(self,word):
+        if self.locked:return
+        self.locked=True; self.stop_timer()
+        jp=self.questions[self.index][0] if self.mode=="normal" else self.questions[self.index]["jp"]
+        self.answers.append({"jp":jp,"en":word,"correct":self.target,"level":self.level_name})
+        self.status.config(text=f"「{word}」を連結しました。次の駅へ進みます。")
+        self.root.after(450,self.advance)
 
-jobs:
-  # Build job
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Build with Jekyll
-        uses: actions/jekyll-build-pages@v1
-        with:
-          source: ./
-          destination: ./_site
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+    def timeout(self):
+        if self.locked:return
+        self.locked=True; self.stop_timer()
+        jp=self.questions[self.index][0] if self.mode=="normal" else self.questions[self.index]["jp"]
+        self.answers.append({"jp":jp,"en":None,"correct":self.target,"level":self.level_name})
+        self.status.config(text="時間切れ！空席のまま次の駅へ。")
+        self.root.after(650,self.advance)
 
-  # Deployment job
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+    def advance(self):
+        self.index+=1
+        if self.index<len(self.questions): self.station()
+        else:self.departure()
+
+    def departure(self):
+        self.clear()
+        tk.Label(self.body,text="🚂 10駅の連結が完了！",bg="#edf3f8",fg="#1b3a56",font=("Yu Gothic UI",24,"bold")).pack(pady=35)
+        tk.Label(self.body,text="列車を走行させてから、最後に客車を切り離して採点します。",bg="#edf3f8",fg="#64798d").pack(pady=8)
+        tk.Label(self.body,text="🚂　"+"━🚃━"*len(self.answers),bg="#dce8f1",fg="#294d69",font=("Segoe UI Emoji",22),padx=20,pady=30).pack(fill="x",pady=30)
+        tk.Button(self.body,text="▶ 列車を出発させる",command=self.run_train,bg="#176da7",fg="white",font=("Yu Gothic UI",14,"bold"),relief="flat",padx=25,pady=13).pack(pady=12)
+
+    def run_train(self):
+        self.clear()
+        tk.Label(self.body,text="🚂＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝▶",bg="#edf3f8",fg="#176da7",font=("Segoe UI Emoji",25)).pack(pady=90)
+        tk.Label(self.body,text="貨物列車が走行中…",bg="#edf3f8",fg="#536d83",font=("Yu Gothic UI",16,"bold")).pack()
+        self.root.after(1600,self.uncouple)
+
+    def uncouple(self):
+        self.clear()
+        tk.Label(self.body,text="✂️ 切り離し準備完了！",bg="#edf3f8",fg="#1c3c58",font=("Yu Gothic UI",24,"bold")).pack(pady=45)
+        tk.Label(self.body,text="ここで初めて10駅分の答え合わせを行います。",bg="#edf3f8",fg="#61778b").pack(pady=8)
+        tk.Button(self.body,text="✂️ 客車を切り離す・自動採点",command=self.score,bg="#d85a4e",fg="white",font=("Yu Gothic UI",14,"bold"),relief="flat",padx=25,pady=14).pack(pady=28)
+
+    def score(self):
+        correct=sum(a["en"]==a["correct"] for a in self.answers)
+        misses=[]
+        for a in self.answers:
+            if a["en"]!=a["correct"]:
+                item={"level":a["level"],"jp":a["jp"],"en":a["correct"]}
+                if item not in self.data["review"]: self.data["review"].append(item)
+                misses.append(item)
+        if self.mode=="review":
+            for a in self.answers:
+                if a["en"]==a["correct"]:
+                    self.data["review"]=[x for x in self.data["review"] if not (x["level"]==a["level"] and x["jp"]==a["jp"] and x["en"]==a["correct"])]
+        points=correct*100
+        if self.mode=="normal": self.data["high"][self.level_name]=max(points,self.data["high"].get(self.level_name,0))
+        self.save(); self.results(correct,points)
+
+    def results(self,correct,points):
+        self.clear()
+        tk.Label(self.body,text="✂️ 切り離し・自動採点結果",bg="#edf3f8",fg="#1c3c58",font=("Yu Gothic UI",22,"bold")).pack(anchor="w")
+        tk.Label(self.body,text=f"{correct} / {len(self.answers)} 問正解　　{points} 点",bg="#edf3f8",fg="#176da7",font=("Yu Gothic UI",19,"bold")).pack(anchor="w",pady=8)
+        tk.Label(self.body,text=f"復習リスト：{len(self.data['review'])} 語",bg="#edf3f8",fg="#687d90").pack(anchor="w")
+        area=tk.Frame(self.body,bg="white",padx=10,pady=8); area.pack(fill="both",expand=True,pady=10)
+        for i,a in enumerate(self.answers):
+            ok=a["en"]==a["correct"]
+            line=f"{i+1:02d}. {a['jp']}　｜選択：{a['en'] or '空席'}　｜正解：{a['correct']}　｜{'○' if ok else '×'}"
+            tk.Label(area,text=line,bg="white",fg="#23804e" if ok else "#c0443a",font=("Yu Gothic UI",10),anchor="w").pack(fill="x",pady=3)
+        row=tk.Frame(self.body,bg="#edf3f8"); row.pack(fill="x",pady=8)
+        tk.Button(row,text="ホームへ戻る",command=self.home,bg="#176da7",fg="white",font=("Yu Gothic UI",11,"bold"),relief="flat",padx=18,pady=9).pack(side="left",padx=4)
+        tk.Button(row,text="間違い単語を復習",command=self.start_review,bg="#e2edf5",fg="#28506e",font=("Yu Gothic UI",11,"bold"),relief="flat",padx=18,pady=9).pack(side="left",padx=4)
+
+if __name__=="__main__":
+    root=tk.Tk()
+    Game(root)
+    root.mainloop()
+
